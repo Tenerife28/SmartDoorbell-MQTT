@@ -1,12 +1,14 @@
 #pragma once
 
-#include <windows.h>
-#include <shellapi.h>
-
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
+
+class Fl_Box;
+class Fl_Button;
+class Fl_Window;
 
 namespace doorbell::host {
 
@@ -15,71 +17,48 @@ enum class Decision {
     Decline
 };
 
-// Native Win32 status window, System Tray icon, and foreground Ring alert popup.
+// Lightweight FLTK desktop interface: status window + topmost Ring alert popup.
 class DoorbellUI {
 public:
-    using DecisionCallback = std::function<bool(Decision)>;
+    using DecisionCallback  = std::function<bool(Decision)>;
     using RingSoundCallback = std::function<void()>;
 
-    DoorbellUI() = default;
+    DoorbellUI(const std::string& broker_host,
+               uint16_t broker_port,
+               DecisionCallback on_decision,
+               RingSoundCallback on_ring_sound);
     ~DoorbellUI();
 
     DoorbellUI(const DoorbellUI&) = delete;
     DoorbellUI& operator=(const DoorbellUI&) = delete;
 
-    static void enable_dpi_awareness();
-
-    bool init(HINSTANCE hinst,
-              const std::string& broker_host,
-              uint16_t broker_port,
-              DecisionCallback on_decision,
-              RingSoundCallback on_ring_sound);
-
-    void show(int nCmdShow);
-    int run_message_loop();
-    void cleanup();
+    void show();
+    int run();
 
     // Thread-safe notifications callable from the MQTT worker thread.
-    void post_connection_status(bool connected);
-    void post_ring_event();
+    void notify_connection(bool connected);
+    void notify_ring();
 
 private:
-    int scale(int px) const;
-    HFONT make_font(int pt, int weight) const;
-    void update_tray_tooltip();
+    void apply_connection(bool connected);
     void show_ring_popup();
     void handle_decision(Decision decision);
-    void draw_flat_button(const DRAWITEMSTRUCT* dis) const;
 
-    LRESULT handle_status_msg(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
-    LRESULT handle_popup_msg(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
-
-    static LRESULT CALLBACK status_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
-    static LRESULT CALLBACK popup_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
-
-    HINSTANCE hinst_ = nullptr;
-    HWND hStatusWnd_ = nullptr;
-    HWND hPopupWnd_  = nullptr;
-    HWND hBtnAccept_ = nullptr;
-    HWND hBtnDecline_ = nullptr;
-
-    HFONT hFontTitle_  = nullptr;
-    HFONT hFontNormal_ = nullptr;
-    HFONT hFontButton_ = nullptr;
-    HFONT hFontSmall_  = nullptr;
-    HBRUSH hBrushBg_   = nullptr;
-
-    NOTIFYICONDATAW nid_{};
-    bool tray_added_ = false;
-    int dpi_ = 96;
-
-    std::wstring broker_label_;
-    std::wstring last_event_ = L"\u00cen a\u0219teptare...";
-    std::wstring last_ring_time_;
+    std::string broker_text_;
+    std::string event_text_ = "Ultimul eveniment: În așteptare...";
+    std::string ring_sub_text_;
     std::atomic<bool> connected_{false};
 
     DecisionCallback on_decision_;
     RingSoundCallback on_ring_sound_;
+
+    std::unique_ptr<Fl_Window> status_win_;
+    Fl_Box* broker_box_ = nullptr;
+    Fl_Box* status_box_ = nullptr;
+    Fl_Box* event_box_  = nullptr;
+
+    std::unique_ptr<Fl_Window> popup_win_;
+    Fl_Box* popup_sub_ = nullptr;
 };
 
 } // namespace doorbell::host

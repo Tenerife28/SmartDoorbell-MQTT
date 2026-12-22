@@ -39,7 +39,7 @@ Proiect IDI/
 │       ├── mqtt_service.cpp
 │       ├── doorbell_app.cpp
 │       └── main.cpp
-└── host/                         # Proiect CMake: Windows Desktop (Win32 + libmosquitto static)
+└── host/                         # Proiect CMake: Windows Desktop (FLTK 1.4 + libmosquitto static)
     ├── CMakeLists.txt
     ├── build.bat
     ├── include/
@@ -79,5 +79,4 @@ host\build\doorbell_host.exe                      :: implicit 192.168.1.137:1883
 host\build\doorbell_host.exe 192.168.1.137 1883   :: broker personalizat
 ```
 
-- **Minimizare**: aplicația rămâne activă în **System Tray**.
-- **Popup apel**: `Enter` / `A` sau **ACCEPT** trimite `ACCEPT`; `Esc` / `D` sau **DECLINE** trimite `DECLINE`.
+- **Popup apel**: `Enter` / `A` sau **ACCEPT** trimite `ACCEPT`; `D` sau **DECLINE** trimite `DECLINE` (`Esc` închide popup-ul).

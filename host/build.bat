@@ -47,5 +47,5 @@ set "RC=!ERRORLEVEL!"
 popd
 
 if not "!RC!"=="0" exit /b !RC!
-echo [OK] Compilat: host\!BUILD_DIR!\doorbell_host.exe (!ARCH!, libmosquitto v2.0.21 static, compatibil x64 si ARM64 prin Prism)
+echo [OK] Compilat: host\!BUILD_DIR!\doorbell_host.exe (!ARCH!, FLTK 1.4.5 + libmosquitto v2.0.21 static, compatibil x64 si ARM64 prin Prism)
 exit /b 0

@@ -3,46 +3,48 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
 namespace doorbell::host {
 
-SoundPlayer::~SoundPlayer() {
-    stop();
-}
+namespace {
+
+#pragma pack(push, 1)
+struct WavHeader {
+    char     riff[4]       = {'R', 'I', 'F', 'F'};
+    uint32_t riff_size     = 0;
+    char     wave[4]       = {'W', 'A', 'V', 'E'};
+    char     fmt[4]        = {'f', 'm', 't', ' '};
+    uint32_t fmt_size      = 16;
+    uint16_t audio_format  = 1;     // PCM
+    uint16_t channels      = 1;     // Mono
+    uint32_t sample_rate   = 44100;
+    uint32_t byte_rate     = 44100 * 2;
+    uint16_t block_align   = 2;
+    uint16_t bits_per_samp = 16;
+    char     data[4]       = {'d', 'a', 't', 'a'};
+    uint32_t data_size     = 0;
+};
+#pragma pack(pop)
+
+} // namespace
+
+SoundPlayer::~SoundPlayer() { stop(); }
 
 void SoundPlayer::init() {
-    // Classic soft doorbell "ding-dong" (E5 -> C5)
-    ring_wav_ = build_chime_wav(1.15, 0.30, {
-        {0.00, 659.25, 0.28},
-        {0.34, 523.25, 0.34}
-    });
-
-    // Warm ascending confirmation chime (C5 -> E5 -> G5)
-    accept_wav_ = build_chime_wav(0.65, 0.28, {
-        {0.00, 523.25, 0.16},
-        {0.11, 659.25, 0.18},
-        {0.22, 783.99, 0.28}
-    });
-
-    // Gentle descending decline tone (G4 -> D4)
-    decline_wav_ = build_chime_wav(0.60, 0.28, {
-        {0.00, 392.00, 0.18},
-        {0.16, 293.66, 0.26}
-    });
+    ring_wav_    = build_chime_wav(1.15, 0.30, {{0.00, 659.25, 0.28}, {0.34, 523.25, 0.34}});
+    accept_wav_  = build_chime_wav(0.65, 0.28, {{0.00, 523.25, 0.16}, {0.11, 659.25, 0.18}, {0.22, 783.99, 0.28}});
+    decline_wav_ = build_chime_wav(0.60, 0.28, {{0.00, 392.00, 0.18}, {0.16, 293.66, 0.26}});
 }
 
 void SoundPlayer::play(Chime chime) const {
-    const std::vector<uint8_t>* wav = nullptr;
-    switch (chime) {
-        case Chime::Ring:    wav = &ring_wav_;    break;
-        case Chime::Accept:  wav = &accept_wav_;  break;
-        case Chime::Decline: wav = &decline_wav_; break;
-    }
-    if (wav && !wav->empty()) {
-        PlaySoundW(reinterpret_cast<LPCWSTR>(wav->data()),
-                   nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+    const auto& wav = (chime == Chime::Ring)   ? ring_wav_
+                    : (chime == Chime::Accept) ? accept_wav_
+                                               : decline_wav_;
+    if (!wav.empty()) {
+        PlaySoundW(reinterpret_cast<LPCWSTR>(wav.data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
     }
 }
 
@@ -53,53 +55,29 @@ void SoundPlayer::stop() {
 std::vector<uint8_t> SoundPlayer::build_chime_wav(double duration_sec,
                                                   double volume,
                                                   const std::vector<BellNote>& notes) {
-    constexpr uint32_t kRate = 44100;
     constexpr double kPi2 = 6.28318530717958647692;
-    const uint32_t num_samples = static_cast<uint32_t>(kRate * duration_sec);
-    const uint32_t data_bytes = num_samples * sizeof(int16_t);
-    const uint32_t riff_size = 36 + data_bytes;
+    WavHeader hdr{};
+    const uint32_t count = static_cast<uint32_t>(hdr.sample_rate * duration_sec);
+    hdr.data_size = count * sizeof(int16_t);
+    hdr.riff_size = 36 + hdr.data_size;
 
-    std::vector<uint8_t> wav(44 + data_bytes);
-    auto write_u16 = [&](size_t off, uint16_t v) { std::memcpy(&wav[off], &v, 2); };
-    auto write_u32 = [&](size_t off, uint32_t v) { std::memcpy(&wav[off], &v, 4); };
+    std::vector<uint8_t> wav(sizeof(WavHeader) + hdr.data_size);
+    std::memcpy(wav.data(), &hdr, sizeof(WavHeader));
 
-    std::memcpy(&wav[0],  "RIFF", 4);
-    write_u32(4, riff_size);
-    std::memcpy(&wav[8],  "WAVE", 4);
-    std::memcpy(&wav[12], "fmt ", 4);
-    write_u32(16, 16);        // PCM header size
-    write_u16(20, 1);         // PCM
-    write_u16(22, 1);         // Mono
-    write_u32(24, kRate);
-    write_u32(28, kRate * 2); // Byte rate
-    write_u16(32, 2);         // Block align
-    write_u16(34, 16);        // Bits per sample
-    std::memcpy(&wav[36], "data", 4);
-    write_u32(40, data_bytes);
-
-    auto bell = [&](double t, double freq, double decay) -> double {
-        if (t < 0.0) return 0.0;
-        double env = (1.0 - std::exp(-t / 0.004)) * std::exp(-t / decay);
-        double tone = 0.78 * std::sin(kPi2 * freq * t)
-                    + 0.16 * std::sin(kPi2 * (2.0 * freq) * t)
-                    + 0.06 * std::sin(kPi2 * (3.0 * freq) * t);
-        return env * tone;
-    };
-
-    for (uint32_t i = 0; i < num_samples; ++i) {
-        double t = static_cast<double>(i) / static_cast<double>(kRate);
+    auto* pcm = reinterpret_cast<int16_t*>(wav.data() + sizeof(WavHeader));
+    for (uint32_t i = 0; i < count; ++i) {
+        double t = static_cast<double>(i) / hdr.sample_rate;
         double mix = 0.0;
         for (const auto& n : notes) {
-            mix += bell(t - n.start_sec, n.freq_hz, n.decay_sec);
+            double dt = t - n.start_sec;
+            if (dt < 0.0) continue;
+            double env = (1.0 - std::exp(-dt / 0.004)) * std::exp(-dt / n.decay_sec);
+            mix += env * (0.78 * std::sin(kPi2 * n.freq_hz * dt)
+                        + 0.16 * std::sin(kPi2 * 2.0 * n.freq_hz * dt)
+                        + 0.06 * std::sin(kPi2 * 3.0 * n.freq_hz * dt));
         }
-        double sample = volume * mix;
-        if (t > duration_sec - 0.02) {
-            sample *= (duration_sec - t) / 0.02;
-        }
-        if (sample > 0.95) sample = 0.95;
-        if (sample < -0.95) sample = -0.95;
-        int16_t pcm = static_cast<int16_t>(sample * 32767.0);
-        std::memcpy(&wav[44 + i * 2], &pcm, 2);
+        double sample = volume * mix * std::min(1.0, (duration_sec - t) / 0.02);
+        pcm[i] = static_cast<int16_t>(std::clamp(sample, -0.95, 0.95) * 32767.0);
     }
     return wav;
 }

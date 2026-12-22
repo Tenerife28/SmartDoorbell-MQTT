@@ -12,6 +12,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 
+# --- Eclipse Mosquitto (libmosquitto static) ---
 set(WITH_TLS              OFF CACHE BOOL "" FORCE)
 set(WITH_TLS_PSK          OFF CACHE BOOL "" FORCE)
 set(WITH_EC               OFF CACHE BOOL "" FORCE)
@@ -33,7 +34,30 @@ FetchContent_Declare(
     GIT_TAG        v2.0.21
     GIT_SHALLOW    TRUE
 )
-FetchContent_MakeAvailable(mosquitto)
+
+# --- FLTK 1.4 (lightweight native C++ GUI library, static) ---
+set(FLTK_MSVC_RUNTIME_DLL     OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_TEST           OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_EXAMPLES       OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_FLUID          OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_FLTK_OPTIONS   OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_FORMS          OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_GL             OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_SHARED_LIBS    OFF CACHE BOOL "" FORCE)
+set(FLTK_OPTION_PRINT_SUPPORT OFF CACHE BOOL "" FORCE)
+set(FLTK_OPTION_SVG           OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_HTML_DOCS      OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_FLUID_DOCS     OFF CACHE BOOL "" FORCE)
+set(FLTK_BUILD_PDF_DOCS       OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    fltk
+    GIT_REPOSITORY https://github.com/fltk/fltk.git
+    GIT_TAG        release-1.4.5
+    GIT_SHALLOW    TRUE
+)
+
+FetchContent_MakeAvailable(mosquitto fltk)
 
 add_executable(doorbell_host WIN32
     src/main.cpp
@@ -48,22 +72,16 @@ target_include_directories(doorbell_host PRIVATE
     ${mosquitto_SOURCE_DIR}/include
 )
 
-target_compile_definitions(doorbell_host PRIVATE
-    UNICODE
-    _UNICODE
-    WIN32_LEAN_AND_MEAN
-    NOMINMAX
-)
+target_compile_definitions(doorbell_host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 if(MSVC)
-    target_compile_options(doorbell_host PRIVATE /W4 /EHsc)
+    target_compile_options(doorbell_host PRIVATE /W4 /EHsc /utf-8)
+    target_link_options(doorbell_host PRIVATE /ENTRY:mainCRTStartup)
 endif()
 
 target_link_libraries(doorbell_host PRIVATE
+    fltk::fltk
     libmosquitto_static
-    user32
-    gdi32
     ws2_32
     winmm
-    shell32
 )

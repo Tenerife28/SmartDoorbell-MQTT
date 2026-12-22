@@ -10,17 +10,6 @@
 
 namespace doorbell::pi {
 
-namespace {
-
-std::string trim(const std::string& s) {
-    size_t start = s.find_first_not_of(" \t\r\n");
-    if (start == std::string::npos) return "";
-    size_t end = s.find_last_not_of(" \t\r\n");
-    return s.substr(start, end - start + 1);
-}
-
-} // namespace
-
 DoorbellApp::~DoorbellApp() {
     shutdown();
 }
@@ -64,7 +53,7 @@ bool DoorbellApp::init(const std::string& broker_host, uint16_t broker_port) {
 
 void DoorbellApp::handle_mqtt_message(const std::string& topic, const std::string& raw_payload) {
     if (topic != doorbell::TOPIC_CMD) return;
-    std::string cmd = trim(raw_payload);
+    std::string cmd = doorbell::trim(raw_payload);
     if (cmd == doorbell::MSG_ACCEPT) {
         std::cout << "[CMD] Primit ACCEPT -> sunet ACCEPT" << std::endl;
         buzzer_.play(Sound::Accept);
