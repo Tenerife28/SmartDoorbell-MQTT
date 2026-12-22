@@ -8,7 +8,7 @@
 
 class Fl_Box;
 class Fl_Button;
-class Fl_Window;
+class Fl_Double_Window;
 
 namespace doorbell::host {
 
@@ -52,12 +52,12 @@ private:
     DecisionCallback on_decision_;
     RingSoundCallback on_ring_sound_;
 
-    std::unique_ptr<Fl_Window> status_win_;
+    std::unique_ptr<Fl_Double_Window> status_win_;
     Fl_Box* broker_box_ = nullptr;
     Fl_Box* status_box_ = nullptr;
     Fl_Box* event_box_  = nullptr;
 
-    std::unique_ptr<Fl_Window> popup_win_;
+    std::unique_ptr<Fl_Double_Window> popup_win_;
     Fl_Box* popup_sub_ = nullptr;
 };
 
