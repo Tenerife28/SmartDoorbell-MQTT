@@ -1,0 +1,6 @@
+pi/build/
+host/build/
+host/build-arm64/
+*.obj
+*.pdb
+*.exe
